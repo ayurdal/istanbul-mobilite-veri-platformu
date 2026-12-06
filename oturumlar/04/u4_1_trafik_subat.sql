@@ -13,8 +13,17 @@ BEGIN;
 -- ① Eski Şubat satırlarını silin.
 --   lake.bronze.trafik tablosunda _kaynak_dosya değeri 'trafik_2024_02.csv.gz' olan satırlar: DELETE FROM ... WHERE ...
 
+DELETE FROM lake.bronze.trafik
+WHERE _kaynak_dosya = 'trafik_2024_02.csv.gz';
+
 -- ② Şubat dosyasını yükleyin.
 --   Kalıp Blok 1 örneklerinin 4. örneğinde: INSERT INTO ... SELECT ... FROM read_csv('veri/trafik_2024_02.csv.gz', ...)
+
+INSERT INTO lake.bronze.trafik
+SELECT * EXCLUDE (filename),
+       parse_filename(filename) AS _kaynak_dosya,
+       now() AS _yukleme_zamani
+FROM read_csv('veri/trafik_2024_02.csv.gz', filename = true);
 
 COMMIT;
 
@@ -29,12 +38,32 @@ SELECT count(*) AS kaynak_subat FROM read_csv('veri/trafik_2024_02.csv.gz');
 
 -- İleri görev: Mart dosyası (trafik_2024_03.csv.gz) için aynı işlem. /* ve */ satırlarını silin, ③ ve ④'ün altına
 -- ifadeleri yazın. Tablodaki Mart satırları kaynak dosyadaki satır sayısıyla karşılaştırılır.
-/*
+
 BEGIN;
 
 -- ③ Eski Mart satırlarını silin.
 
+DELETE FROM lake.bronze.trafik
+WHERE _kaynak_dosya = 'trafik_2024_03.csv.gz';
+
 -- ④ Mart dosyasını yükleyin.
 
+INSERT INTO lake.bronze.trafik
+SELECT * EXCLUDE (filename),
+       parse_filename(filename) AS _kaynak_dosya,
+       now() AS _yukleme_zamani
+FROM read_csv('veri/trafik_2024_03.csv.gz', filename = true);
+
 COMMIT;
-*/
+
+-- İleri görev kontrolü: Mart satırları ve kaynak dosya karşılaştırması
+
+SELECT _kaynak_dosya,
+       count(*) AS satir,
+       count(DISTINCT _yukleme_zamani) AS yukleme
+FROM lake.bronze.trafik
+WHERE _kaynak_dosya = 'trafik_2024_03.csv.gz'
+GROUP BY ALL;
+
+SELECT count(*) AS kaynak_mart
+FROM read_csv('veri/trafik_2024_03.csv.gz');

@@ -44,7 +44,42 @@ PARTITIONED BY (month(DATE_TIME));
 --   - Anahtar DATE_TIME ve GEOHASH.
 --   - Eşleşen satır yalnızca daha yeni bir çekimle güncellenir; eşleşmeyen satır eklenir.
 
+MERGE INTO lake.silver.trafik AS h
+USING (
+    SELECT *
+    FROM trafik_api
+    QUALIFY row_number() OVER (
+        PARTITION BY DATE_TIME, GEOHASH
+        ORDER BY _cekim_zamani DESC
+    ) = 1
+) AS k
+ON h.DATE_TIME = k.DATE_TIME
+AND h.GEOHASH = k.GEOHASH
 
+WHEN MATCHED AND k._cekim_zamani > h._cekim_zamani
+THEN UPDATE SET
+    LATITUDE = k.LATITUDE,
+    LONGITUDE = k.LONGITUDE,
+    MINIMUM_SPEED = k.MINIMUM_SPEED,
+    MAXIMUM_SPEED = k.MAXIMUM_SPEED,
+    AVERAGE_SPEED = k.AVERAGE_SPEED,
+    NUMBER_OF_VEHICLES = k.NUMBER_OF_VEHICLES,
+    _kaynak_dosya = k._kaynak_dosya,
+    _cekim_zamani = k._cekim_zamani
+
+WHEN NOT MATCHED
+THEN INSERT VALUES (
+    k.DATE_TIME,
+    k.GEOHASH,
+    k.LATITUDE,
+    k.LONGITUDE,
+    k.MINIMUM_SPEED,
+    k.MAXIMUM_SPEED,
+    k.AVERAGE_SPEED,
+    k.NUMBER_OF_VEHICLES,
+    k._kaynak_dosya,
+    k._cekim_zamani
+);
 
 -- Adım 4: kontrol. Blok 3 örneklerindeki makro; bu dosya da tanımlar.
 CREATE OR REPLACE MACRO yukleme_kontrol(tablo) AS TABLE
@@ -94,3 +129,9 @@ FROM on_parca;
 
 -- İleri görev: kazanan satırlar hangi dosyadan geldi? lake.silver.trafik tablosunda _kaynak_dosya kolonuna göre satır
 -- sayısını veren sorguyu yazın.
+
+SELECT _kaynak_dosya,
+       count(*) AS satir
+FROM lake.silver.trafik
+GROUP BY _kaynak_dosya
+ORDER BY _kaynak_dosya;
